@@ -237,14 +237,52 @@ function setKey() {
 
 // ── FILE HANDLING ─────────────────────────────────────────────
 async function handleFiles(files) {
-  for (const file of files) {
-    if (!file.type.startsWith('image/')) continue;
+  for (const rawFile of files) {
+    if (!rawFile.type.startsWith('image/')) continue;
+    const file = await compressIfNeeded(rawFile);
     const base64 = await toBase64(file);
     const dataUrl = await toDataUrl(file);
-    images.push({ file, base64, mediaType: file.type, dataUrl });
+    const compressed = file.size < rawFile.size;
+    images.push({ file, base64, mediaType: file.type, dataUrl, compressed, originalSize: rawFile.size });
   }
   renderPreviews();
   updateAnalyzeBtn();
+}
+
+async function compressIfNeeded(file) {
+  const MAX = 5 * 1024 * 1024; // 5MB
+  if (file.size <= MAX) return file;
+
+  return new Promise((res) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const canvas = document.createElement('canvas');
+      let { width, height } = img;
+      // Scale down proportionally until under 5MB (rough heuristic: reduce by ratio)
+      const scale = Math.sqrt(MAX / file.size) * 0.9;
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      // Try quality 0.85 first, then step down until under 5MB
+      let quality = 0.85;
+      const tryCompress = () => {
+        canvas.toBlob(blob => {
+          if (blob.size <= MAX || quality < 0.1) {
+            res(new File([blob], file.name, { type: 'image/jpeg' }));
+          } else {
+            quality -= 0.1;
+            tryCompress();
+          }
+        }, 'image/jpeg', quality);
+      };
+      tryCompress();
+    };
+    img.src = url;
+  });
 }
 
 function toBase64(file) {
@@ -277,6 +315,7 @@ function renderPreviews() {
     <div class="preview-item">
       <img src="${img.dataUrl}" alt="doc ${i+1}">
       <div class="preview-remove" onclick="removeImage(${i})">✕</div>
+      ${img.compressed ? `<div style="position:absolute;bottom:4px;left:4px;background:rgba(0,229,160,.85);color:#070b0f;font-size:8px;padding:2px 5px;letter-spacing:1px;font-family:var(--font-mono)">COMPRESSED</div>` : ''}
     </div>
   `).join('');
   document.getElementById('uploadDot').classList.toggle('inactive', images.length === 0);
