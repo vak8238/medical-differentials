@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DxScan — Differential Diagnosis Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#070b0f;
+  --surface:#0d1117;
+  --surface2:#131920;
+  --surface3:#182030;
+  --border:#1e2d3d;
+  --border2:#2a3f55;
+  --accent:#00e5a0;
+  --accent-dim:#009e6e;
+  --accent-glow:rgba(0,229,160,0.12);
+  --text:#e6edf3;
+  --text-dim:#7d8ea3;
+  --text-muted:#3d5068;
+  --high:#ff6b6b;
+  --moderate:#ffd93d;
+  --low:#6bcb77;
+  --font-serif:'Libre Baskerville',Georgia,serif;
+  --font-mono:'IBM Plex Mono',monospace;
+}
+html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:var(--font-mono);font-size:14px;line-height:1.6}
+
+/* LAYOUT */
+.app{max-width:900px;margin:0 auto;padding:40px 20px 80px}
+
+/* HEADER */
+.header{text-align:center;padding:60px 0 50px;position:relative}
+.header::after{content:'';display:block;width:1px;height:40px;background:linear-gradient(to bottom,var(--accent),transparent);margin:30px auto 0}
+.logo{font-family:var(--font-serif);font-size:48px;font-weight:700;letter-spacing:-1px;color:var(--text)}
+.logo span{color:var(--accent)}
+.tagline{font-size:11px;letter-spacing:4px;text-transform:uppercase;color:var(--text-dim);margin-top:10px}
+.version{display:inline-block;margin-top:16px;font-size:10px;letter-spacing:2px;color:var(--text-muted);border:1px solid var(--border);padding:3px 10px}
+
+/* PANELS */
+.panel{background:var(--surface);border:1px solid var(--border);margin-bottom:16px}
+.panel-header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--border);cursor:pointer;user-select:none}
+.panel-title{font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--text-dim)}
+.panel-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0;box-shadow:0 0 8px var(--accent)}
+.panel-dot.inactive{background:var(--text-muted);box-shadow:none}
+.panel-body{padding:20px}
+.panel-collapsed .panel-body{display:none}
+
+/* API KEY */
+.key-row{display:flex;gap:10px;align-items:stretch}
+.key-input{flex:1;background:var(--surface2);border:1px solid var(--border2);color:var(--text);font-family:var(--font-mono);font-size:13px;padding:10px 14px;outline:none;transition:border-color .2s}
+.key-input:focus{border-color:var(--accent)}
+.key-input::placeholder{color:var(--text-muted)}
+.btn{background:transparent;border:1px solid var(--accent);color:var(--accent);font-family:var(--font-mono);font-size:11px;letter-spacing:2px;text-transform:uppercase;padding:10px 20px;cursor:pointer;transition:all .2s;white-space:nowrap}
+.btn:hover{background:var(--accent-glow)}
+.btn:active{background:var(--accent);color:var(--bg)}
+.btn:disabled{opacity:.4;cursor:default;pointer-events:none}
+.btn-primary{background:var(--accent);color:var(--bg);font-weight:600;border-color:var(--accent)}
+.btn-primary:hover{background:#00ffb3;border-color:#00ffb3}
+.key-status{font-size:11px;margin-top:10px}
+.key-status.ok{color:var(--accent)}
+.key-status.err{color:var(--high)}
+.key-hint{font-size:11px;color:var(--text-muted);margin-top:8px}
+.key-hint a{color:var(--accent-dim);text-decoration:none}
+
+/* UPLOAD ZONE */
+.drop-zone{border:1px dashed var(--border2);padding:50px 20px;text-align:center;cursor:pointer;transition:all .2s;position:relative}
+.drop-zone:hover,.drop-zone.drag-over{border-color:var(--accent);background:var(--accent-glow)}
+.drop-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.drop-icon{font-size:36px;margin-bottom:16px;opacity:.6}
+.drop-title{font-family:var(--font-serif);font-size:18px;color:var(--text);margin-bottom:8px}
+.drop-sub{font-size:11px;color:var(--text-dim);letter-spacing:1px}
+.drop-formats{font-size:10px;color:var(--text-muted);margin-top:8px;letter-spacing:1px}
+
+/* PREVIEWS */
+.previews{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.preview-item{position:relative;width:100px;height:100px;border:1px solid var(--border2);overflow:hidden}
+.preview-item img{width:100%;height:100%;object-fit:cover}
+.preview-remove{position:absolute;top:4px;right:4px;background:rgba(7,11,15,.85);border:1px solid var(--border2);color:var(--high);font-size:12px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:var(--font-mono);line-height:1}
+.preview-remove:hover{background:var(--high);color:var(--bg)}
+
+/* ANALYZE ROW */
+.analyze-row{display:flex;align-items:center;justify-content:space-between;margin-top:16px;flex-wrap:wrap;gap:12px}
+.image-count{font-size:11px;color:var(--text-muted);letter-spacing:1px}
+.image-count span{color:var(--accent)}
+.btn-analyze{padding:13px 32px;font-size:12px;letter-spacing:3px}
+
+/* LOADING */
+.loading{padding:60px 20px;text-align:center}
+.loading-bars{display:flex;gap:6px;justify-content:center;margin-bottom:24px}
+.loading-bar{width:3px;height:32px;background:var(--accent);animation:barPulse 1s ease-in-out infinite}
+.loading-bar:nth-child(2){animation-delay:.15s}
+.loading-bar:nth-child(3){animation-delay:.3s}
+.loading-bar:nth-child(4){animation-delay:.45s}
+.loading-bar:nth-child(5){animation-delay:.6s}
+@keyframes barPulse{0%,100%{transform:scaleY(.3);opacity:.4}50%{transform:scaleY(1);opacity:1}}
+.loading-text{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--text-dim)}
+.loading-sub{font-size:10px;color:var(--text-muted);margin-top:8px}
+
+/* RESULTS */
+.results-header{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap;gap:8px}
+.results-title{font-family:var(--font-serif);font-size:22px;font-style:italic;color:var(--text)}
+.results-meta{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--text-muted)}
+.results-divider{border:none;border-top:1px solid var(--border);margin-bottom:24px}
+
+/* DIFFERENTIAL CARD */
+.dx-card{border:1px solid var(--border);margin-bottom:12px;transition:border-color .2s;overflow:hidden}
+.dx-card:hover{border-color:var(--border2)}
+.dx-card-header{display:grid;grid-template-columns:52px 1fr auto;gap:0;align-items:stretch;cursor:pointer;background:var(--surface)}
+.dx-rank{display:flex;align-items:center;justify-content:center;background:var(--surface2);border-right:1px solid var(--border);font-size:22px;font-weight:600;color:var(--text-muted);font-family:var(--font-serif);padding:16px 0}
+.dx-rank.rank-1{color:var(--accent);text-shadow:0 0 20px var(--accent)}
+.dx-rank.rank-2,.dx-rank.rank-3{color:var(--text-dim)}
+.dx-name-block{padding:16px 18px;display:flex;flex-direction:column;justify-content:center;gap:5px}
+.dx-name{font-family:var(--font-serif);font-size:17px;color:var(--text);line-height:1.3}
+.dx-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.dx-likelihood{font-size:9px;letter-spacing:2px;text-transform:uppercase;padding:3px 8px;border:1px solid;font-weight:500}
+.dx-likelihood.High{color:var(--high);border-color:var(--high)}
+.dx-likelihood.Moderate{color:var(--moderate);border-color:var(--moderate)}
+.dx-likelihood.Low{color:var(--low);border-color:var(--low)}
+.dx-toggle{display:flex;align-items:center;justify-content:center;padding:16px 18px;color:var(--text-muted);font-size:10px;border-left:1px solid var(--border);min-width:44px;transition:color .2s}
+.dx-card.open .dx-toggle{color:var(--accent)}
+.dx-body{background:var(--surface2);border-top:1px solid var(--border);display:none;padding:0}
+.dx-card.open .dx-body{display:block}
+
+.dx-section{padding:18px 20px;border-bottom:1px solid var(--border)}
+.dx-section:last-child{border-bottom:none}
+.dx-section-label{font-size:9px;letter-spacing:3px;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.dx-section-label::after{content:'';flex:1;height:1px;background:var(--border)}
+.dx-rationale{font-size:13px;color:var(--text-dim);line-height:1.7}
+.dx-list{list-style:none;display:flex;flex-direction:column;gap:6px}
+.dx-list li{display:flex;gap:10px;font-size:12px;color:var(--text-dim);align-items:flex-start}
+.dx-list li::before{content:'—';color:var(--accent-dim);flex-shrink:0;margin-top:1px}
+
+/* ERROR */
+.error-box{background:rgba(255,107,107,.06);border:1px solid rgba(255,107,107,.3);padding:18px 20px;margin-top:16px}
+.error-label{font-size:9px;letter-spacing:3px;text-transform:uppercase;color:var(--high);margin-bottom:8px}
+.error-msg{font-size:13px;color:var(--text-dim)}
+
+/* RESET */
+.results-actions{display:flex;gap:10px;margin-top:24px}
+
+/* UTIL */
+.hidden{display:none!important}
+.flex{display:flex}
+.gap-2{gap:8px}
+.mt-4{margin-top:16px}
+
+/* SCANLINE OVERLAY */
+body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px);pointer-events:none;z-index:9999}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="logo">Dx<span>Scan</span></div>
+    <div class="tagline">Differential Diagnosis Engine</div>
+    <div class="version">v1.0 · Powered by Claude</div>
+  </div>
+
+  <!-- API KEY PANEL -->
+  <div class="panel" id="keyPanel">
+    <div class="panel-header" onclick="togglePanel('keyPanel')">
+      <div class="panel-dot inactive" id="keyDot"></div>
+      <div class="panel-title">API Configuration</div>
+    </div>
+    <div class="panel-body">
+      <div class="key-row">
+        <input type="password" class="key-input" id="keyInput" placeholder="sk-ant-api03-..." autocomplete="off" spellcheck="false">
+        <button class="btn" onclick="setKey()">Set Key</button>
+      </div>
+      <div class="key-hint">Your key stays in memory only — never stored or transmitted except to Anthropic. Get one at <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a></div>
+      <div class="key-status hidden" id="keyStatus"></div>
+    </div>
+  </div>
+
+  <!-- UPLOAD PANEL -->
+  <div class="panel" id="uploadPanel">
+    <div class="panel-header" onclick="togglePanel('uploadPanel')">
+      <div class="panel-dot inactive" id="uploadDot"></div>
+      <div class="panel-title">Document Upload</div>
+    </div>
+    <div class="panel-body">
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="fileInput" accept="image/*" multiple onchange="handleFiles(this.files)">
+        <div class="drop-icon">⚕</div>
+        <div class="drop-title">Drop medical documents here</div>
+        <div class="drop-sub">Lab reports · Imaging · Clinical notes · Charts</div>
+        <div class="drop-formats">JPG · PNG · WEBP · GIF — Multiple files supported</div>
+      </div>
+      <div class="previews" id="previews"></div>
+      <div class="analyze-row">
+        <div class="image-count" id="imageCount"></div>
+        <button class="btn btn-primary btn-analyze" id="analyzeBtn" onclick="analyze()" disabled>Analyze</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULTS AREA -->
+  <div id="resultsArea"></div>
+
+</div>
+
+<script>
+let apiKey = '';
+let images = []; // {file, base64, dataUrl}
+
+// ── PANEL TOGGLE ──────────────────────────────────────────────
+function togglePanel(id) {
+  document.getElementById(id).classList.toggle('panel-collapsed');
+}
+
+// ── API KEY ───────────────────────────────────────────────────
+function setKey() {
+  const val = document.getElementById('keyInput').value.trim();
+  const status = document.getElementById('keyStatus');
+  if (!val.startsWith('sk-ant-')) {
+    status.textContent = '✗ Key must start with sk-ant-';
+    status.className = 'key-status err';
+    status.classList.remove('hidden');
+    return;
+  }
+  apiKey = val;
+  status.textContent = '✓ Key accepted — stored in memory only';
+  status.className = 'key-status ok';
+  status.classList.remove('hidden');
+  document.getElementById('keyDot').classList.remove('inactive');
+  document.getElementById('keyInput').value = '●'.repeat(20);
+  updateAnalyzeBtn();
+  // Collapse key panel
+  setTimeout(() => document.getElementById('keyPanel').classList.add('panel-collapsed'), 800);
+}
+
+// ── FILE HANDLING ─────────────────────────────────────────────
+async function handleFiles(files) {
+  for (const file of files) {
+    if (!file.type.startsWith('image/')) continue;
+    const base64 = await toBase64(file);
+    const dataUrl = await toDataUrl(file);
+    images.push({ file, base64, mediaType: file.type, dataUrl });
+  }
+  renderPreviews();
+  updateAnalyzeBtn();
+}
+
+function toBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+function toDataUrl(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+function removeImage(idx) {
+  images.splice(idx, 1);
+  renderPreviews();
+  updateAnalyzeBtn();
+}
+
+function renderPreviews() {
+  const el = document.getElementById('previews');
+  el.innerHTML = images.map((img, i) => `
+    <div class="preview-item">
+      <img src="${img.dataUrl}" alt="doc ${i+1}">
+      <div class="preview-remove" onclick="removeImage(${i})">✕</div>
+    </div>
+  `).join('');
+  document.getElementById('uploadDot').classList.toggle('inactive', images.length === 0);
+  const cnt = document.getElementById('imageCount');
+  cnt.innerHTML = images.length > 0
+    ? `<span>${images.length}</span> document${images.length > 1 ? 's' : ''} loaded`
+    : '';
+}
+
+// Drag and drop
+const dz = document.getElementById('dropZone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault();
+  dz.classList.remove('drag-over');
+  handleFiles(e.dataTransfer.files);
+});
+
+function updateAnalyzeBtn() {
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = !(apiKey && images.length > 0);
+}
+
+// ── ANALYZE ───────────────────────────────────────────────────
+async function analyze() {
+  const area = document.getElementById('resultsArea');
+  area.innerHTML = `
+    <div class="loading">
+      <div class="loading-bars">
+        <div class="loading-bar"></div>
+        <div class="loading-bar"></div>
+        <div class="loading-bar"></div>
+        <div class="loading-bar"></div>
+        <div class="loading-bar"></div>
+      </div>
+      <div class="loading-text">Analyzing documents</div>
+      <div class="loading-sub">Running differential diagnosis engine...</div>
+    </div>`;
+
+  document.getElementById('analyzeBtn').disabled = true;
+
+  try {
+    const content = [
+      ...images.map(img => ({
+        type: 'image',
+        source: { type: 'base64', media_type: img.mediaType, data: img.base64 }
+      })),
+      {
+        type: 'text',
+        text: `You are a senior attending physician performing a comprehensive differential diagnosis. Analyze all medical documents provided in the images above.
+
+Return ONLY a valid JSON array of exactly 10 differential diagnoses, ordered from most to least likely. No preamble, no explanation, just the JSON array.
+
+Each object must have these exact keys:
+- "rank": integer 1-10
+- "diagnosis": full medical diagnosis name
+- "likelihood": exactly one of "High", "Moderate", or "Low"
+- "rationale": 2-3 sentence clinical reasoning
+- "key_findings": array of 3-5 specific findings from the documents supporting this diagnosis
+- "workup": array of 3-5 recommended next diagnostic steps
+
+Important: Base your analysis strictly on what is visible in the documents. Be clinically precise.`
+      }
+    ];
+
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-opus-4-5',
+        max_tokens: 4000,
+        messages: [{ role: 'user', content }]
+      })
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.error?.message || `API error ${resp.status}`);
+    }
+
+    const data = await resp.json();
+    const raw = data.content.find(b => b.type === 'text')?.text || '';
+    const clean = raw.replace(/```json|```/g, '').trim();
+    const dxList = JSON.parse(clean);
+
+    renderResults(dxList);
+  } catch (e) {
+    area.innerHTML = `
+      <div class="error-box">
+        <div class="error-label">Analysis Failed</div>
+        <div class="error-msg">${e.message}</div>
+      </div>`;
+  } finally {
+    document.getElementById('analyzeBtn').disabled = false;
+  }
+}
+
+// ── RENDER RESULTS ────────────────────────────────────────────
+function renderResults(list) {
+  const now = new Date().toLocaleString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  });
+
+  const cards = list.map(dx => `
+    <div class="dx-card" id="card-${dx.rank}">
+      <div class="dx-card-header" onclick="toggleCard(${dx.rank})">
+        <div class="dx-rank rank-${dx.rank}">${dx.rank}</div>
+        <div class="dx-name-block">
+          <div class="dx-name">${dx.diagnosis}</div>
+          <div class="dx-tags">
+            <span class="dx-likelihood ${dx.likelihood}">${dx.likelihood}</span>
+          </div>
+        </div>
+        <div class="dx-toggle" id="toggle-${dx.rank}">▼</div>
+      </div>
+      <div class="dx-body">
+        <div class="dx-section">
+          <div class="dx-section-label">Clinical Rationale</div>
+          <div class="dx-rationale">${dx.rationale}</div>
+        </div>
+        <div class="dx-section">
+          <div class="dx-section-label">Key Supporting Findings</div>
+          <ul class="dx-list">
+            ${dx.key_findings.map(f => `<li>${f}</li>`).join('')}
+          </ul>
+        </div>
+        <div class="dx-section">
+          <div class="dx-section-label">Suggested Workup</div>
+          <ul class="dx-list">
+            ${dx.workup.map(w => `<li>${w}</li>`).join('')}
+          </ul>
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('resultsArea').innerHTML = `
+    <div class="results-header">
+      <div class="results-title">Differential Diagnoses</div>
+      <div class="results-meta">Generated ${now}</div>
+    </div>
+    <hr class="results-divider">
+    ${cards}
+    <div class="results-actions">
+      <button class="btn" onclick="expandAll()">Expand All</button>
+      <button class="btn" onclick="collapseAll()">Collapse All</button>
+      <button class="btn" onclick="resetAll()">New Analysis</button>
+    </div>
+    <div style="margin-top:32px;padding:16px 20px;background:var(--surface);border:1px solid var(--border)">
+      <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--text-muted);margin-bottom:8px">Medical Disclaimer</div>
+      <div style="font-size:11px;color:var(--text-muted);line-height:1.7">This tool is for educational and decision-support purposes only. It does not constitute medical advice and should not replace clinical judgment. Always confirm findings with appropriate specialists and diagnostic testing.</div>
+    </div>
+  `;
+
+  // Auto-open top 3
+  [1, 2, 3].forEach(r => toggleCard(r));
+}
+
+function toggleCard(rank) {
+  const card = document.getElementById(`card-${rank}`);
+  const toggle = document.getElementById(`toggle-${rank}`);
+  card.classList.toggle('open');
+  toggle.textContent = card.classList.contains('open') ? '▲' : '▼';
+}
+
+function expandAll() {
+  for (let i = 1; i <= 10; i++) {
+    const card = document.getElementById(`card-${i}`);
+    if (card && !card.classList.contains('open')) toggleCard(i);
+  }
+}
+
+function collapseAll() {
+  for (let i = 1; i <= 10; i++) {
+    const card = document.getElementById(`card-${i}`);
+    if (card && card.classList.contains('open')) toggleCard(i);
+  }
+}
+
+function resetAll() {
+  images = [];
+  renderPreviews();
+  updateAnalyzeBtn();
+  document.getElementById('resultsArea').innerHTML = '';
+  document.getElementById('uploadPanel').classList.remove('panel-collapsed');
+  // Reset file input
+  document.getElementById('fileInput').value = '';
+}
+</script>
+</body>
+</html>
